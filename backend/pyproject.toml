@@ -1,0 +1,43 @@
+[project]
+name = "yt2blog"
+version = "0.1.0"
+description = "Generate structured, SEO-friendly blog posts from YouTube videos."
+authors = [
+    { name = "Tarun Behera" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "loguru>=0.8.0",
+    "pydantic-settings>=2.16.3",
+]
+
+[project.scripts]
+yt2blog = "yt2blog.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9.21,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+# Ruff's default rules plus import sorting.
+extend-select = ["I"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["src", "tests"]
+# Lets mypy understand how pydantic models and settings are constructed.
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
