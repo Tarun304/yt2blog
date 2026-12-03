@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,9 @@ class Settings(BaseSettings):
     app_env: Literal["development", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_json: bool = False
+
+    # Maximum seconds to wait on any single request to YouTube before giving up.
+    http_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
 
 
 # Cached so the environment is read once and every caller shares the same instance.
