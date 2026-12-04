@@ -8,6 +8,9 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "httpx>=0.29.0",
+    "langchain>=1.5.2",
+    "langchain-google-genai>=3.2.0",
+    "langchain-openrouter>=0.3.0",
     "loguru>=0.8.0",
     "pydantic-settings>=2.16.3",
     "requests>=2.34.2",

@@ -6,18 +6,37 @@ from pydantic import ValidationError
 from yt2blog.config import Settings
 
 # Every environment variable that Settings reads.
-ENV_VARS = ("APP_ENV", "LOG_LEVEL", "LOG_JSON", "HTTP_TIMEOUT_SECONDS")
+ENV_VARS = (
+    "APP_ENV",
+    "LOG_LEVEL",
+    "LOG_JSON",
+    "HTTP_TIMEOUT_SECONDS",
+    "LLM_PROVIDER",
+    "LLM_MODEL",
+    "LLM_FALLBACK_PROVIDER",
+    "LLM_FALLBACK_MODEL",
+    "LLM_TIMEOUT_SECONDS",
+    "LLM_MAX_RETRIES",
+    "OPENROUTER_API_KEY",
+    "GEMINI_API_KEY",
+)
+
+# Fake key values; tests never use real keys.
+OPENROUTER_TEST_KEY = "test-openrouter-key"
+GEMINI_TEST_KEY = "test-gemini-key"
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Remove settings variables from the environment so the host machine can't affect tests."""
+    """Start every test from a known environment that only has the primary provider's key."""
     for name in ENV_VARS:
         monkeypatch.delenv(name, raising=False)
+    # The default provider is Gemini, so a valid configuration needs its key.
+    monkeypatch.setenv("GEMINI_API_KEY", GEMINI_TEST_KEY)
 
 
 def test_defaults() -> None:
-    """With no environment variables set, development defaults are used."""
+    """With only the required key set, development defaults are used."""
     # _env_file=None ignores any local .env file so only the code defaults apply.
     settings = Settings(_env_file=None)
 
@@ -25,6 +44,12 @@ def test_defaults() -> None:
     assert settings.log_level == "INFO"
     assert settings.log_json is False
     assert settings.http_timeout_seconds == 10.0
+    assert settings.llm_provider == "google_genai"
+    assert settings.llm_model == "gemini-3.8-flash"
+    assert settings.llm_fallback_provider is None
+    assert settings.llm_fallback_model is None
+    assert settings.llm_timeout_seconds == 120.0
+    assert settings.llm_max_retries == 2
 
 
 def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -35,6 +60,8 @@ def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("LOG_JSON", "true")
     # A string in the environment should become a real number.
     monkeypatch.setenv("HTTP_TIMEOUT_SECONDS", "2.5")
+    monkeypatch.setenv("LLM_MODEL", "some-vendor/some-model")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "3")
 
     settings = Settings(_env_file=None)
 
@@ -42,6 +69,8 @@ def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch
     assert settings.log_level == "DEBUG"
     assert settings.log_json is True
     assert settings.http_timeout_seconds == 2.5
+    assert settings.llm_model == "some-vendor/some-model"
+    assert settings.llm_max_retries == 3
 
 
 # Runs once per (name, value) pair, so each invalid input is reported as its own test case.
@@ -53,6 +82,12 @@ def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch
         # Zero would fail every request; over 60 seconds a stuck call holds a worker too long.
         ("HTTP_TIMEOUT_SECONDS", "0"),
         ("HTTP_TIMEOUT_SECONDS", "61"),
+        # Only providers with installed integrations are accepted.
+        ("LLM_PROVIDER", "openai"),
+        ("LLM_TIMEOUT_SECONDS", "0"),
+        # Zero retries can make a client fall back to an hour-long retry window.
+        ("LLM_MAX_RETRIES", "0"),
+        ("LLM_MAX_RETRIES", "6"),
     ],
 )
 def test_invalid_values_are_rejected(
@@ -63,3 +98,69 @@ def test_invalid_values_are_rejected(
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_missing_or_blank_primary_key_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    """The primary provider's key must be present; a blank value counts as missing."""
+    if value is None:
+        monkeypatch.delenv("GEMINI_API_KEY")
+    else:
+        monkeypatch.setenv("GEMINI_API_KEY", value)
+
+    with pytest.raises(ValidationError, match="GEMINI_API_KEY must be set"):
+        Settings(_env_file=None)
+
+
+def test_fallback_is_accepted_when_fully_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fallback with both provider and model, plus its key, loads successfully."""
+    monkeypatch.setenv("LLM_FALLBACK_PROVIDER", "openrouter")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "openrouter/free")
+    monkeypatch.setenv("OPENROUTER_API_KEY", OPENROUTER_TEST_KEY)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.llm_fallback_provider == "openrouter"
+    assert settings.llm_fallback_model == "openrouter/free"
+
+
+@pytest.mark.parametrize(
+    "fallback_env",
+    [
+        # Provider without a model, and model without a provider.
+        {"LLM_FALLBACK_PROVIDER": "openrouter", "OPENROUTER_API_KEY": OPENROUTER_TEST_KEY},
+        {"LLM_FALLBACK_MODEL": "openrouter/free", "OPENROUTER_API_KEY": OPENROUTER_TEST_KEY},
+    ],
+)
+def test_half_configured_fallback_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, fallback_env: dict[str, str]
+) -> None:
+    """Setting only one of the two fallback variables is a configuration mistake."""
+    for name, value in fallback_env.items():
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match="Set both"):
+        Settings(_env_file=None)
+
+
+def test_fallback_without_its_key_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A configured fallback provider must have its own API key."""
+    monkeypatch.setenv("LLM_FALLBACK_PROVIDER", "openrouter")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "openrouter/free")
+
+    with pytest.raises(ValidationError, match="OPENROUTER_API_KEY must be set"):
+        Settings(_env_file=None)
+
+
+def test_api_keys_are_hidden_when_printed() -> None:
+    """Keys don't appear in the settings' repr, so logging settings can't leak them."""
+    settings = Settings(_env_file=None)
+
+    assert GEMINI_TEST_KEY not in repr(settings)
+    assert GEMINI_TEST_KEY not in str(settings)
+    # The real value is still available to code that explicitly asks for it.
+    key = settings.api_key_for("google_genai")
+    assert key is not None
+    assert key.get_secret_value() == GEMINI_TEST_KEY
