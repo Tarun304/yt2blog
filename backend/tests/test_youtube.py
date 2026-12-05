@@ -368,11 +368,29 @@ def test_fetch_transcript_falls_back_to_youtube_translation(
     assert transcript.is_generated is True
 
 
-def test_fetch_transcript_without_any_english_option_fails(
+def test_fetch_transcript_falls_back_to_the_original_language(
     mock_transcript_api: Callable[..., list[requests.Session]],
 ) -> None:
-    """No English track and nothing translatable to English is a clear, non-retried error."""
-    sessions = mock_transcript_api([FakeTrack("de", translation_languages=[FakeLanguage("fr")])])
+    """With no English and nothing YouTube can translate, the original captions are used as is."""
+    mock_transcript_api(
+        [
+            FakeTrack("de", translation_languages=[FakeLanguage("fr")]),
+            FakeTrack("hi", is_generated=True),
+        ]
+    )
+
+    transcript = fetch_transcript(VIDEO_ID, timeout_seconds=TIMEOUT)
+
+    # The first listed track wins; it isn't marked as translated because nothing translated it.
+    assert transcript.language_code == "de"
+    assert transcript.translated_from is None
+
+
+def test_fetch_transcript_with_no_tracks_fails(
+    mock_transcript_api: Callable[..., list[requests.Session]],
+) -> None:
+    """A video with no caption tracks at all is a clear, non-retried error."""
+    sessions = mock_transcript_api([])
 
     with pytest.raises(TranscriptUnavailableError):
         fetch_transcript(VIDEO_ID, timeout_seconds=TIMEOUT)

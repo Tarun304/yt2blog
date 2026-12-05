@@ -1,4 +1,4 @@
-"""YouTube ingestion: turn a URL into validated video metadata and an English transcript.
+"""YouTube ingestion: turn a URL into validated video metadata and a transcript.
 
 This is the only module that talks to YouTube or imports its client libraries. Every
 failure leaves it as one of the errors in `yt2blog.errors`, with the original exception
@@ -201,10 +201,11 @@ def _is_english(language_code: str) -> bool:
     return language_code == TARGET_LANGUAGE or language_code.startswith(f"{TARGET_LANGUAGE}-")
 
 
-def _select_english_track(tracks: TranscriptList) -> tuple[CaptionTrack, str | None]:
-    """Pick the best English captions, falling back to YouTube's own translation into English.
+def _select_track(tracks: TranscriptList) -> tuple[CaptionTrack, str | None]:
+    """Pick the best captions: English, then YouTube's translation to English, then any language.
 
-    Returns the track and, when it is a translation, the original language code.
+    Returns the track and, when it is YouTube's translation, the original language code.
+    A track in another language is returned as is; the LLM reads it and writes in English.
     """
     # Tracks are listed human-written first, then auto-generated, so the first match is the best.
     for track in tracks:
@@ -215,9 +216,10 @@ def _select_english_track(tracks: TranscriptList) -> tuple[CaptionTrack, str | N
         if any(lang.language_code == TARGET_LANGUAGE for lang in track.translation_languages):
             return track.translate(TARGET_LANGUAGE), track.language_code
 
-    raise TranscriptUnavailableError(
-        "This video has no English captions, and none that YouTube can translate to English."
-    )
+    for track in tracks:
+        return track, None
+
+    raise TranscriptUnavailableError()
 
 
 def _to_transcript(fetched: FetchedTranscript, translated_from: str | None) -> Transcript:
@@ -245,12 +247,12 @@ def _to_transcript(fetched: FetchedTranscript, translated_from: str | None) -> T
 
 @_retry_transient_errors
 def fetch_transcript(video_id: str, *, timeout_seconds: float) -> Transcript:
-    """Fetch the best available English transcript for a video."""
+    """Fetch the best available transcript for a video, preferring English."""
     try:
         with _TimeoutSession(timeout_seconds) as session:
             # A new client per call, because the library's client is not thread-safe.
             api = YouTubeTranscriptApi(http_client=session)
-            track, translated_from = _select_english_track(api.list(video_id))
+            track, translated_from = _select_track(api.list(video_id))
             fetched = track.fetch()
     except (RequestBlocked, FailedToCreateConsentCookie, PoTokenRequired) as exc:
         # YouTube's bot protection; retrying from the same server makes it worse, not better.

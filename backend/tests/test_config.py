@@ -19,6 +19,11 @@ ENV_VARS = (
     "LLM_MAX_RETRIES",
     "OPENROUTER_API_KEY",
     "GEMINI_API_KEY",
+    "LANGSMITH_TRACING",
+    "LANGSMITH_API_KEY",
+    "LANGSMITH_PROJECT",
+    "LANGSMITH_ENDPOINT",
+    "TAVILY_API_KEY",
 )
 
 # Fake key values; tests never use real keys.
@@ -33,6 +38,8 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
     # The default provider is Gemini, so a valid configuration needs its key.
     monkeypatch.setenv("GEMINI_API_KEY", GEMINI_TEST_KEY)
+    # Research always runs, so a valid configuration also needs the search key.
+    monkeypatch.setenv("TAVILY_API_KEY", "test-tavily-key")
 
 
 def test_defaults() -> None:
@@ -48,8 +55,9 @@ def test_defaults() -> None:
     assert settings.llm_model == "gemini-3.8-flash"
     assert settings.llm_fallback_provider is None
     assert settings.llm_fallback_model is None
-    assert settings.llm_timeout_seconds == 120.0
+    assert settings.llm_timeout_seconds == 600.0
     assert settings.llm_max_retries == 2
+    assert settings.langsmith_tracing is False
 
 
 def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -164,3 +172,19 @@ def test_api_keys_are_hidden_when_printed() -> None:
     key = settings.api_key_for("google_genai")
     assert key is not None
     assert key.get_secret_value() == GEMINI_TEST_KEY
+
+
+def test_tracing_without_api_key_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Switching tracing on without a LangSmith key fails at startup."""
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+
+    with pytest.raises(ValidationError, match="LANGSMITH_API_KEY must be set"):
+        Settings(_env_file=None)
+
+
+def test_missing_search_key_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Research is mandatory, so the app refuses to start without a Tavily key."""
+    monkeypatch.delenv("TAVILY_API_KEY")
+
+    with pytest.raises(ValidationError, match="tavily_api_key"):
+        Settings(_env_file=None)

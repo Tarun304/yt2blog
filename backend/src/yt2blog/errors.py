@@ -43,3 +43,15 @@ class YouTubeUnreachableError(Yt2BlogError):
     """YouTube couldn't be reached or failed, even after retrying."""
 
     default_message = "YouTube could not be reached. Try again in a moment."
+
+
+class ResearchError(Yt2BlogError):
+    """Web search failed (invalid key, exhausted credits or service down), so research can't run."""
+
+    default_message = "Web research isn't available right now. Try again in a few minutes."
+
+
+class GenerationError(Yt2BlogError):
+    """Every configured LLM failed: outage, exhausted quota, or output that didn't fit the schema."""
+
+    default_message = "The blog post couldn't be generated right now. Try again in a few minutes."

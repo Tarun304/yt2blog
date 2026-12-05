@@ -10,6 +10,8 @@ from typing import Any
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.runnables import Runnable
+from langchain_core.tools import BaseTool
+from langchain_core.tracers.schemas import Run
 from loguru import logger
 from pydantic import BaseModel
 
@@ -62,6 +64,36 @@ def build_chat_models(settings: Settings) -> tuple[BaseChatModel, ...]:
     return tuple(models)
 
 
+def _model_label(model: BaseChatModel) -> str:
+    """Short model name for logs, e.g. "gemini-3.8-flash"."""
+    name = getattr(model, "model_name", None) or getattr(model, "model", None)
+    return str(name).removeprefix("models/") if name else type(model).__name__
+
+
+def _seconds(run: Run) -> float:
+    """How long a finished run took."""
+    return (run.end_time - run.start_time).total_seconds() if run.end_time else 0.0
+
+
+def _with_attempt_logging(
+    runnable: Runnable[LanguageModelInput, Any], label: str, schema_name: str
+) -> Runnable[LanguageModelInput, Any]:
+    """Log when a model is called, how long it took, and why it failed if it did."""
+
+    def on_start(run: Run) -> None:
+        logger.info("LLM call started: {} -> {}", label, schema_name)
+
+    def on_end(run: Run) -> None:
+        logger.info("LLM call succeeded: {} in {:.1f}s", label, _seconds(run))
+
+    def on_error(run: Run) -> None:
+        # The run's error is a full traceback; its last line names the exception.
+        reason = (run.error or "unknown error").strip().splitlines()[-1]
+        logger.warning("LLM call failed: {} after {:.1f}s: {}", label, _seconds(run), reason)
+
+    return runnable.with_listeners(on_start=on_start, on_end=on_end, on_error=on_error)
+
+
 def with_structured_output(
     models: Sequence[BaseChatModel], schema: type[BaseModel]
 ) -> Runnable[LanguageModelInput, Any]:
@@ -73,5 +105,35 @@ def with_structured_output(
     if not models:
         raise ValueError("At least one chat model is required.")
 
-    primary, *fallbacks = (model.with_structured_output(schema) for model in models)
+    # json_schema sends the full Pydantic schema (field order, patterns) through the provider's
+    # native JSON output; the default tool-calling method drops some of it.
+    primary, *fallbacks = (
+        _with_attempt_logging(
+            model.with_structured_output(schema, method="json_schema"),
+            _model_label(model),
+            schema.__name__,
+        )
+        for model in models
+    )
+    return primary.with_fallbacks(fallbacks) if fallbacks else primary
+
+
+def with_required_tools(
+    models: Sequence[BaseChatModel], tools: Sequence[BaseTool]
+) -> Runnable[LanguageModelInput, Any]:
+    """Give every model the tools and require at least one tool call, with fallback.
+
+    The tools are bound to each model first, then chained as fallbacks, for the same reason
+    as with_structured_output. "any" forces a tool call; OpenRouter translates it to "required".
+    """
+    if not models:
+        raise ValueError("At least one chat model is required.")
+
+    tool_names = ", ".join(tool.name for tool in tools)
+    primary, *fallbacks = (
+        _with_attempt_logging(
+            model.bind_tools(tools, tool_choice="any"), _model_label(model), tool_names
+        )
+        for model in models
+    )
     return primary.with_fallbacks(fallbacks) if fallbacks else primary

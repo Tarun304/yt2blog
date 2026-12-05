@@ -12,7 +12,7 @@ from langchain_openrouter import ChatOpenRouter
 from pydantic import BaseModel, Field
 
 from yt2blog.config import Settings
-from yt2blog.services.llm import build_chat_models, with_structured_output
+from yt2blog.services.llm import build_chat_models, with_required_tools, with_structured_output
 
 GEMINI_TEST_KEY = "test-gemini-key"
 OPENROUTER_TEST_KEY = "test-openrouter-key"
@@ -28,6 +28,7 @@ def make_settings(**overrides: Any) -> Settings:
         "llm_timeout_seconds": 30.0,
         "llm_max_retries": 3,
         "gemini_api_key": GEMINI_TEST_KEY,
+        "tavily_api_key": "test-tavily-key",
         "openrouter_api_key": OPENROUTER_TEST_KEY,
     }
     values.update(overrides)
@@ -99,8 +100,9 @@ class FakeChatModel(BaseChatModel):
     """A chat model whose structured output returns a preset answer or raises a preset error."""
 
     outcome: Any
-    # Records every schema this model was asked to answer in.
+    # Records every schema this model was asked to answer in, and the method requested.
     schemas: list[Any] = Field(default_factory=list)
+    methods: list[Any] = Field(default_factory=list)
 
     @property
     def _llm_type(self) -> str:
@@ -113,6 +115,7 @@ class FakeChatModel(BaseChatModel):
         self, schema: dict[str, Any] | type, *, include_raw: bool = False, **kwargs: Any
     ) -> Runnable[LanguageModelInput, dict[str, Any] | BaseModel]:
         self.schemas.append(schema)
+        self.methods.append(kwargs.get("method"))
 
         def answer(_: LanguageModelInput) -> BaseModel:
             if isinstance(self.outcome, Exception):
@@ -121,6 +124,10 @@ class FakeChatModel(BaseChatModel):
             return result
 
         return RunnableLambda(answer)
+
+    def bind_tools(self, tools: Any, *, tool_choice: Any = None, **kwargs: Any) -> Any:
+        self.methods.append(tool_choice)
+        return RunnableLambda(lambda _: self.outcome)
 
 
 def test_structured_output_uses_the_primary_when_it_succeeds() -> None:
@@ -153,7 +160,7 @@ def test_structured_output_raises_when_every_model_fails() -> None:
 
 
 def test_schema_is_bound_to_every_model() -> None:
-    """Each model is asked for the same schema, so a fallback answer has the same shape."""
+    """Each model gets the same schema via native JSON output, so every answer has one shape."""
     primary = FakeChatModel(outcome=Answer(text="ok"))
     fallback = FakeChatModel(outcome=Answer(text="ok"))
 
@@ -161,6 +168,7 @@ def test_schema_is_bound_to_every_model() -> None:
 
     assert primary.schemas == [Answer]
     assert fallback.schemas == [Answer]
+    assert primary.methods == fallback.methods == ["json_schema"]
 
 
 def test_single_model_works_without_a_fallback_chain() -> None:
@@ -176,3 +184,13 @@ def test_no_models_is_rejected() -> None:
     """An empty model list is a programming error, reported immediately."""
     with pytest.raises(ValueError, match="At least one chat model"):
         with_structured_output((), Answer)
+
+
+def test_tools_are_required_for_every_model() -> None:
+    """Each model must call a tool, so mandatory research can't be skipped by any model."""
+    primary = FakeChatModel(outcome=Answer(text="ok"))
+    fallback = FakeChatModel(outcome=Answer(text="ok"))
+
+    with_required_tools((primary, fallback), [])
+
+    assert primary.methods == fallback.methods == ["any"]

@@ -38,8 +38,9 @@ class Settings(BaseSettings):
     llm_fallback_provider: LLMProvider | None = None
     llm_fallback_model: str | None = Field(default=None, min_length=1)
 
-    # Seconds to wait for one LLM response; writing a full post can take a while.
-    llm_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
+    # Safety limit for one LLM response, not an expected duration: long posts take minutes.
+    # Always set explicitly because library defaults differ wildly (OpenRouter's is 5 seconds).
+    llm_timeout_seconds: float = Field(default=600.0, gt=0, le=1800)
     # At least 1: some clients treat 0 as "use the library default", which can retry for an hour.
     llm_max_retries: int = Field(default=2, ge=1, le=5)
 
@@ -47,6 +48,23 @@ class Settings(BaseSettings):
     # configured provider must have its key set (checked below).
     openrouter_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
+
+    # Web search for the research step. Required: research always runs, so a missing key
+    # must stop the app at startup rather than mid-run.
+    tavily_api_key: SecretStr
+
+    # LangSmith tracing: records every LLM call, prompt, response and timing for inspection.
+    langsmith_tracing: bool = False
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = Field(default="yt2blog", min_length=1)
+    langsmith_endpoint: str = Field(default="https://api.smith.langchain.com", min_length=1)
+
+    @model_validator(mode="after")
+    def _check_tracing_configuration(self) -> Self:
+        """Fail at startup if tracing is switched on without an API key."""
+        if self.langsmith_tracing and self.langsmith_api_key is None:
+            raise ValueError("LANGSMITH_API_KEY must be set because LANGSMITH_TRACING is true.")
+        return self
 
     @model_validator(mode="after")
     def _check_llm_configuration(self) -> Self:
