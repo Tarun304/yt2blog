@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
 
+    # Blog jobs the API runs at the same time; more wait as "queued". Each job makes 3 LLM
+    # calls, so keep this low on a small LLM quota.
+    max_concurrent_jobs: int = Field(default=1, ge=1, le=4)
+
     # Web search for the research step. Required: research always runs, so a missing key
     # must stop the app at startup rather than mid-run.
     tavily_api_key: SecretStr
