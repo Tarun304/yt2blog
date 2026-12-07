@@ -1,0 +1,19 @@
+# Runs the backend and frontend together for local use: docker compose up --build
+
+services:
+  backend:
+    build: ./backend
+    image: yt2blog-api
+    env_file: ./backend/.env
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    image: yt2blog-ui
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      - backend

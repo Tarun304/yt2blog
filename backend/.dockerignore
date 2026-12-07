@@ -1,0 +1,11 @@
+# Allowlist: ignore everything, then include only what the image needs.
+# New files (secrets, logs, local caches) stay out unless added here.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!src/
+
+# Bytecode from local runs inside src/
+**/__pycache__/
+**/*.py[cod]
