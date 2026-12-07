@@ -1,6 +1,7 @@
 """The FastAPI app: job routes and a health check.
 
-Run locally with `uv run fastapi dev src/yt2blog/api/app.py`, then open http://127.0.0.1:8000/docs.
+Run locally with `uv run uvicorn yt2blog.api.app:app --reload --reload-dir src`, then open
+http://127.0.0.1:8000/docs. `--reload-dir src` limits reloads to source changes.
 """
 
 from collections.abc import AsyncIterator, Callable
