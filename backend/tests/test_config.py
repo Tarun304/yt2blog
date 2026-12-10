@@ -33,17 +33,19 @@ GEMINI_TEST_KEY = "test-gemini-key"
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Start every test from a known environment that only has the primary provider's key."""
+    """Start every test from a known environment with only the required settings."""
     for name in ENV_VARS:
         monkeypatch.delenv(name, raising=False)
-    # The default provider is Gemini, so a valid configuration needs its key.
+    # The primary LLM is required; Gemini is configured here, so its key is required too.
+    monkeypatch.setenv("LLM_PROVIDER", "google_genai")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
     monkeypatch.setenv("GEMINI_API_KEY", GEMINI_TEST_KEY)
     # Research always runs, so a valid configuration also needs the search key.
     monkeypatch.setenv("TAVILY_API_KEY", "test-tavily-key")
 
 
 def test_defaults() -> None:
-    """With only the required key set, development defaults are used."""
+    """With only the required settings, development defaults are used."""
     # _env_file=None ignores any local .env file so only the code defaults apply.
     settings = Settings(_env_file=None)
 
@@ -52,7 +54,7 @@ def test_defaults() -> None:
     assert settings.log_json is False
     assert settings.http_timeout_seconds == 10.0
     assert settings.llm_provider == "google_genai"
-    assert settings.llm_model == "gemini-3.8-flash"
+    assert settings.llm_model == "test-model"
     assert settings.llm_fallback_provider is None
     assert settings.llm_fallback_model is None
     assert settings.llm_timeout_seconds == 600.0
@@ -108,6 +110,21 @@ def test_invalid_values_are_rejected(
         Settings(_env_file=None)
 
 
+@pytest.mark.parametrize("name", ["LLM_PROVIDER", "LLM_MODEL"])
+@pytest.mark.parametrize("value", [None, ""])
+def test_missing_or_blank_primary_llm_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str | None
+) -> None:
+    """The primary LLM has no default, so leaving it unset stops the app at startup."""
+    if value is None:
+        monkeypatch.delenv(name)
+    else:
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings(_env_file=None)
+
+
 @pytest.mark.parametrize("value", [None, ""])
 def test_missing_or_blank_primary_key_is_rejected(
     monkeypatch: pytest.MonkeyPatch, value: str | None
@@ -125,13 +142,13 @@ def test_missing_or_blank_primary_key_is_rejected(
 def test_fallback_is_accepted_when_fully_configured(monkeypatch: pytest.MonkeyPatch) -> None:
     """A fallback with both provider and model, plus its key, loads successfully."""
     monkeypatch.setenv("LLM_FALLBACK_PROVIDER", "openrouter")
-    monkeypatch.setenv("LLM_FALLBACK_MODEL", "openrouter/free")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "openrouter/test-model")
     monkeypatch.setenv("OPENROUTER_API_KEY", OPENROUTER_TEST_KEY)
 
     settings = Settings(_env_file=None)
 
     assert settings.llm_fallback_provider == "openrouter"
-    assert settings.llm_fallback_model == "openrouter/free"
+    assert settings.llm_fallback_model == "openrouter/test-model"
 
 
 @pytest.mark.parametrize(
@@ -139,7 +156,7 @@ def test_fallback_is_accepted_when_fully_configured(monkeypatch: pytest.MonkeyPa
     [
         # Provider without a model, and model without a provider.
         {"LLM_FALLBACK_PROVIDER": "openrouter", "OPENROUTER_API_KEY": OPENROUTER_TEST_KEY},
-        {"LLM_FALLBACK_MODEL": "openrouter/free", "OPENROUTER_API_KEY": OPENROUTER_TEST_KEY},
+        {"LLM_FALLBACK_MODEL": "openrouter/test-model", "OPENROUTER_API_KEY": OPENROUTER_TEST_KEY},
     ],
 )
 def test_half_configured_fallback_is_rejected(
@@ -156,7 +173,7 @@ def test_half_configured_fallback_is_rejected(
 def test_fallback_without_its_key_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     """A configured fallback provider must have its own API key."""
     monkeypatch.setenv("LLM_FALLBACK_PROVIDER", "openrouter")
-    monkeypatch.setenv("LLM_FALLBACK_MODEL", "openrouter/free")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "openrouter/test-model")
 
     with pytest.raises(ValidationError, match="OPENROUTER_API_KEY must be set"):
         Settings(_env_file=None)

@@ -32,16 +32,18 @@ class Settings(BaseSettings):
     # Maximum seconds to wait on any single request to YouTube before giving up.
     http_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
 
-    # Primary LLM, plus an optional fallback used when the primary fails.
-    llm_provider: LLMProvider = "google_genai"
-    llm_model: str = Field(default="gemini-3.8-flash", min_length=1)
+    # Primary LLM, plus an optional fallback used when the primary fails. The primary has no
+    # default: which model runs is a deployment choice, so it must be set explicitly.
+    llm_provider: LLMProvider
+    llm_model: str = Field(min_length=1)
     llm_fallback_provider: LLMProvider | None = None
     llm_fallback_model: str | None = Field(default=None, min_length=1)
 
-    # Safety limit for one LLM response, not an expected duration: long posts take minutes.
+    # Hard limit for one LLM call, not an expected duration: long posts take minutes.
     # Always set explicitly because library defaults differ wildly (OpenRouter's is 5 seconds).
     llm_timeout_seconds: float = Field(default=600.0, gt=0, le=1800)
-    # At least 1: some clients treat 0 as "use the library default", which can retry for an hour.
+    # Retries when a provider asks us to wait (short rate limits), and OpenRouter's client
+    # retries. At least 1: some clients treat 0 as "use the library default".
     llm_max_retries: int = Field(default=2, ge=1, le=5)
 
     # SecretStr hides the value in logs, reprs and tracebacks. Keys have no default; each

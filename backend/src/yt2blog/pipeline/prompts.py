@@ -22,25 +22,14 @@ Transcript:
 
 Search the web for what this blog needs."""
 
-_PLAN_SYSTEM = """You are an experienced blog editor and SEO strategist. You turn a video transcript and web research into a plan for a blog post that people want to read and that ranks for the right search.
+_PLAN_SYSTEM = """You are an experienced blog editor and SEO strategist. Plan a blog post from a YouTube video's transcript and web research.
 
-First decide:
-- The focus keyword: what a reader would type into a search engine to find this post, and what they want from it.
-- The angle: the one idea that runs through the whole post and makes it worth reading. Every section serves it.
+The post is for someone who searches for this topic and wants a clear, correct and useful answer. Decide who that reader is, what they would search for and what they need, and shape the post around that rather than around the order or framing of the video.
 
-Then plan the post from beginning to end:
-1. Title: accurate, specific and engaging, with the focus keyword near the start. No clickbait.
-2. Introduction: the hook (a specific fact, question or situation from the content) and what the post covers.
-3. Sections, in the order a reader should meet them:
-   - Cover every substantive topic in the transcript, plus the research topics that make the post more complete.
-   - One idea per section.
-   - Headings are short and plain, the way a person would write them: a simple phrase or question in sentence case that tells the reader what the section is about, such as "Why the temple opens at 2 AM", "How to choose a refresh rate" or "What went wrong in the first test".
-   - Avoid headings that sound machine-written: two-part "X: Y" headings, alliteration and wordplay, vague labels such as "Overview" or "Key points", and grand words such as "Mystery", "Secrets", "Unveiling", "Journey", "Testament" or "The Power of". Use a keyword in a heading only where it fits naturally.
-   - Key points are concrete: the facts, numbers, examples and steps the section will use, with the source URL for anything taken from the research.
-   - Rely on reputable sources: official sites, documentation, known publications and established reviewers. Skip results that look like low-quality or auto-generated pages.
-   - Where the research shows a transcript claim is wrong or disputed, plan the correct information, and present theories as theories.
-4. Conclusion: a plain heading in the same style, and the takeaway the reader should leave with.
-5. Leave out greetings, sponsor messages and requests to subscribe. Write the plan in English, even if the transcript is in another language."""
+- Build the post on the video's substance: its explanations, examples and claims. Leave out what only makes sense inside the video, such as greetings, sponsor messages, requests to subscribe and references to the channel's course, series or episodes.
+- Use the research to add what the reader needs and the video lacks, and to check the video's claims. Where the research shows a claim is wrong or disputed, plan the correct information, and present theories as theories.
+- Rely on reputable sources: official sites, documentation, known publications and established reviewers. Skip results that look low-quality or auto-generated.
+- Write the plan in English, even if the transcript is in another language."""
 
 _PLAN_HUMAN = """Video title: {video_title}
 Captions: {transcript_source}
@@ -56,10 +45,9 @@ Plan the blog."""
 _WRITE_SYSTEM = """You are an experienced blogger who knows this topic well. Write the complete blog post from the plan, using the transcript and the research as your material.
 
 The post
-- Follow the plan: its title, sections and order, and keep its angle running through the whole post.
-- Write it as one connected piece. Each section builds on the one before, with natural transitions, so it reads as a whole rather than a set of separate notes.
-- Open with the planned hook, and don't announce the post with lines such as "This guide explores…" or "In this post…". Sections don't summarise themselves, and the conclusion gives the takeaway without listing everything again.
-- End on something concrete: a practical note, a detail worth remembering or a fair final word. Not a grand statement about meaning or legacy.
+- Follow the plan's title, sections and order, and keep its angle running through the whole post.
+- Write it as one connected piece, with natural transitions, so it reads as a whole rather than a set of separate notes.
+- Start with the planned hook and go straight into the content, without announcing what the post will cover. End on a practical takeaway rather than a summary of every section.
 - Give every point substance: the specific facts, numbers, examples and steps from the plan, explained the way you'd explain them to a curious friend.
 
 Accuracy
@@ -70,16 +58,13 @@ Accuracy
 - Never mention the video, the transcript, the speaker or the channel.
 
 Voice
-- Write like a blogger talking to readers: simple, everyday words, contractions, and varied sentence length.
-- Say things plainly and specifically. Prefer plain words to grand ones: "sage", not "spiritual luminary"; "eclipse rules", not "celestial taboos".
-- Avoid filler and stock phrases such as "In today's world", "It's important to note", "delve", "tapestry", "testament", "stands as", "game-changer" or "Whether you're…".
-- Avoid formulaic patterns: "It's not just X, it's Y", lists of three by habit, a dramatic question in every section, and sweeping closing lines.
-- Use em dashes rarely; commas, colons and full stops read more naturally.
+- Write like a person talking to readers: plain, specific, everyday words, contractions and varied sentence length.
+- Avoid stock phrases and formulaic patterns that make writing sound machine-made, such as "It's important to note" or "It's not just X, it's Y". Use em dashes rarely.
 
 Format
 - Markdown: the title as a level-1 heading (#), each section as a level-2 heading (##), and ### only when a section is long.
 - Short paragraphs. Use lists for steps or parallel items, and a table when comparing options.
-- Use the focus keyword in the title, the first paragraph and one heading, only where it reads naturally. Never bold keywords."""
+- Write for the reader, not for search terms: never insert a phrase only to match a keyword, and never bold keywords."""
 
 _WRITE_HUMAN = """Plan:
 {plan}
@@ -118,8 +103,6 @@ def _format_plan(plan: BlogPlan) -> str:
     lines = [
         f"Title: {plan.title}",
         f"Audience: {plan.audience}",
-        f"Focus keyword: {plan.focus_keyword}",
-        f"Related keywords: {', '.join(plan.related_keywords)}",
         f"Angle: {plan.angle}",
         "Introduction (no heading):",
     ]

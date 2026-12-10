@@ -3162,6 +3162,8 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi", extra = ["standard"] },
+    { name = "google-api-core" },
+    { name = "googleapis-common-protos" },
     { name = "httpx" },
     { name = "langchain" },
     { name = "langchain-google-genai" },
@@ -3186,6 +3188,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.165.2" },
+    { name = "google-api-core", specifier = ">=2.45.0" },
+    { name = "googleapis-common-protos", specifier = ">=1.76.0" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "langchain", specifier = ">=1.5.2" },
     { name = "langchain-google-genai", specifier = ">=3.2.0" },

@@ -42,7 +42,7 @@ class BlogPlan(BaseModel):
         ),
     )
     related_keywords: list[str] = Field(
-        description="3-5 related search phrases and synonyms to use naturally in the post.",
+        description="3-5 related searches the post also answers, for the SEO metadata.",
     )
     title: str = Field(
         description=(
@@ -73,7 +73,7 @@ class BlogPlan(BaseModel):
         ),
     )
     introduction: list[str] = Field(
-        description="The hook (a specific fact, question or situation) and what the post covers.",
+        description="How the post opens: a hook built on a specific fact, question or situation.",
     )
     sections: list[SectionPlan] = Field(
         description="Body sections, one idea each, in the order a reader should meet them.",

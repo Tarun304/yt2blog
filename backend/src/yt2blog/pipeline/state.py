@@ -12,7 +12,12 @@ from langgraph.graph.message import add_messages
 from yt2blog.config import Settings
 from yt2blog.schemas.blog import BlogDraft, BlogPlan, BlogPost
 from yt2blog.schemas.video import Transcript, VideoMetadata
-from yt2blog.services.llm import build_chat_models, with_required_tools, with_structured_output
+from yt2blog.services.llm import (
+    CallLimits,
+    build_chat_models,
+    with_required_tools,
+    with_structured_output,
+)
 
 
 class PipelineInput(TypedDict):
@@ -67,9 +72,10 @@ class PipelineContext:
     def from_settings(cls, settings: Settings, search: BaseTool) -> Self:
         """Build the real dependencies: chat models with fallback, bound to the tool and schemas."""
         models = build_chat_models(settings)
+        limits = CallLimits.from_settings(settings)
         return cls(
-            researcher=with_required_tools(models, [search]),
-            planner=with_structured_output(models, BlogPlan),
-            writer=with_structured_output(models, BlogDraft),
+            researcher=with_required_tools(models, [search], limits),
+            planner=with_structured_output(models, BlogPlan, limits),
+            writer=with_structured_output(models, BlogDraft, limits),
             youtube_timeout_seconds=settings.http_timeout_seconds,
         )

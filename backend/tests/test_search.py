@@ -28,7 +28,11 @@ RESULTS = {
 def tool() -> StrictTavilySearch:
     """The search tool as the application builds it, with a fake key."""
     settings = Settings(
-        _env_file=None, gemini_api_key="test-gemini-key", tavily_api_key=TAVILY_TEST_KEY
+        _env_file=None,
+        llm_provider="google_genai",
+        llm_model="test-model",
+        gemini_api_key="test-gemini-key",
+        tavily_api_key=TAVILY_TEST_KEY,
     )
     search = build_search_tool(settings)
     assert isinstance(search, StrictTavilySearch)

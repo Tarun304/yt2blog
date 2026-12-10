@@ -213,6 +213,9 @@ def test_each_llm_is_called_once_with_the_right_inputs(
     # The writer never sees the video's title or channel, so the post can't mention them.
     assert METADATA.title not in writer.prompts[0]
     assert METADATA.channel_name not in writer.prompts[0]
+    # Keywords are SEO metadata only, so the writer can't force them into the text.
+    assert "Focus keyword:" not in writer.prompts[0]
+    assert "Related keywords:" not in writer.prompts[0]
 
 
 # Research

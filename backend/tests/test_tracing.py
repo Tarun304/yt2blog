@@ -19,9 +19,11 @@ def clean_tracing_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def make_settings(**overrides: Any) -> Settings:
-    """Settings with a fake LLM key, ignoring the real .env file."""
+    """Settings with a fake LLM and key, ignoring the real .env file."""
     return Settings(
         _env_file=None,
+        llm_provider="google_genai",
+        llm_model="test-model",
         gemini_api_key="test-gemini-key",
         tavily_api_key="test-tavily-key",
         **overrides,
