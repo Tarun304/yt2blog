@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     # calls, so keep this low on a small LLM quota.
     max_concurrent_jobs: int = Field(default=1, ge=1, le=4)
 
+    # Postgres connection string for storing jobs, so they survive restarts. When unset, jobs
+    # are kept in memory and lost when the process stops. Secret: it contains the password.
+    database_url: SecretStr | None = None
+
     # Web search for the research step. Required: research always runs, so a missing key
     # must stop the app at startup rather than mid-run.
     tavily_api_key: SecretStr

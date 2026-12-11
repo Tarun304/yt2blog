@@ -24,6 +24,7 @@ ENV_VARS = (
     "LANGSMITH_PROJECT",
     "LANGSMITH_ENDPOINT",
     "TAVILY_API_KEY",
+    "DATABASE_URL",
 )
 
 # Fake key values; tests never use real keys.
@@ -60,6 +61,7 @@ def test_defaults() -> None:
     assert settings.llm_timeout_seconds == 600.0
     assert settings.llm_max_retries == 2
     assert settings.langsmith_tracing is False
+    assert settings.database_url is None
 
 
 def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -81,6 +83,18 @@ def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch
     assert settings.http_timeout_seconds == 2.5
     assert settings.llm_model == "some-vendor/some-model"
     assert settings.llm_max_retries == 3
+
+
+def test_database_url_is_hidden_from_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The connection string contains the database password, so it never appears in reprs."""
+    url = "postgresql://app:test-password@localhost:5432/yt2blog"
+    monkeypatch.setenv("DATABASE_URL", url)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.database_url is not None
+    assert settings.database_url.get_secret_value() == url
+    assert "test-password" not in repr(settings)
 
 
 # Runs once per (name, value) pair, so each invalid input is reported as its own test case.

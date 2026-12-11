@@ -28,6 +28,8 @@ class JobStore(Protocol):
 
     def get(self, job_id: str) -> Job | None: ...
 
+    def close(self) -> None: ...
+
 
 class InMemoryJobStore:
     """Jobs in a dict: lost on restart and visible to this process only."""
@@ -44,6 +46,9 @@ class InMemoryJobStore:
     def get(self, job_id: str) -> Job | None:
         with self._lock:
             return self._jobs.get(job_id)
+
+    def close(self) -> None:
+        """Nothing to release."""
 
 
 class JobRunner:
@@ -78,8 +83,13 @@ class JobRunner:
         return self._store.get(job_id)
 
     def shutdown(self) -> None:
-        """Stop starting jobs. Queued jobs are dropped; running ones finish in the background."""
+        """Stop starting jobs and close the store.
+
+        Queued jobs are dropped. Running jobs are cut off with the process; a persistent
+        store marks them as failed at the next startup.
+        """
         self._executor.shutdown(wait=False, cancel_futures=True)
+        self._store.close()
 
     def _run(self, job: Job, video_url: str) -> None:
         # Every log line from this job, including the pipeline's, carries its ID.

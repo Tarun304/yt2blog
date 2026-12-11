@@ -9,10 +9,12 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
+from loguru import logger
 
-from yt2blog.api.jobs import InMemoryJobStore, JobRunner
+from yt2blog.api.jobs import InMemoryJobStore, JobRunner, JobStore
+from yt2blog.api.postgres_store import PostgresJobStore
 from yt2blog.api.schemas import Job, JobCreated, JobRequest
-from yt2blog.config import get_settings
+from yt2blog.config import Settings, get_settings
 from yt2blog.logging_config import setup_logging
 from yt2blog.pipeline.graph import build_graph
 from yt2blog.pipeline.state import PipelineContext
@@ -20,8 +22,18 @@ from yt2blog.services.search import build_search_tool
 from yt2blog.tracing import flush_traces, setup_tracing
 
 
+def build_store(settings: Settings) -> JobStore:
+    """Postgres when DATABASE_URL is set, otherwise memory."""
+    if settings.database_url is None:
+        logger.warning("DATABASE_URL is not set: jobs are kept in memory and lost on restart")
+        return InMemoryJobStore()
+    store = PostgresJobStore.connect(settings.database_url.get_secret_value())
+    logger.info("Job store ready: Postgres")
+    return store
+
+
 def build_runner() -> JobRunner:
-    """Load settings and build the graph, models and job runner, once per process."""
+    """Load settings and build the graph, models, job store and runner, once per process."""
     settings = get_settings()
     setup_logging(settings)
     setup_tracing(settings)
@@ -29,7 +41,9 @@ def build_runner() -> JobRunner:
     search = build_search_tool(settings)
     graph = build_graph(search)
     context = PipelineContext.from_settings(settings, search)
-    return JobRunner(graph, context, InMemoryJobStore(), settings.max_concurrent_jobs)
+    # Connected last, so a configuration error elsewhere doesn't leave a pool open.
+    store = build_store(settings)
+    return JobRunner(graph, context, store, settings.max_concurrent_jobs)
 
 
 def _get_runner(request: Request) -> JobRunner:

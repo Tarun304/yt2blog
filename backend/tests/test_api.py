@@ -5,11 +5,13 @@ import time
 from collections.abc import Iterator
 from typing import Any, cast
 
+import pytest
 from fastapi.testclient import TestClient
 
-from yt2blog.api.app import create_app
+from yt2blog.api.app import build_store, create_app
 from yt2blog.api.jobs import InMemoryJobStore, JobRunner, JobStore
 from yt2blog.api.schemas import Job, JobStatus, JobStep
+from yt2blog.config import Settings
 from yt2blog.errors import GenerationError, Yt2BlogError
 from yt2blog.pipeline.graph import BlogGraph
 from yt2blog.pipeline.state import PipelineContext
@@ -55,10 +57,14 @@ class RecordingStore(InMemoryJobStore):
     def __init__(self) -> None:
         super().__init__()
         self.history: list[Job] = []
+        self.closed = False
 
     def save(self, job: Job) -> None:
         self.history.append(job)
         super().save(job)
+
+    def close(self) -> None:
+        self.closed = True
 
 
 def make_client(
@@ -192,3 +198,24 @@ def test_jobs_beyond_the_limit_wait_in_the_queue() -> None:
         gate.set()
         assert wait_for_status(client, first, FINISHED)["status"] == "succeeded"
         assert wait_for_status(client, second, FINISHED)["status"] == "succeeded"
+
+
+def test_app_shutdown_closes_the_store() -> None:
+    store = RecordingStore()
+    with make_client(FakeGraph(), store):
+        assert store.closed is False
+
+    assert store.closed is True
+
+
+def test_jobs_are_kept_in_memory_without_a_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    settings = Settings(
+        _env_file=None,
+        llm_provider="google_genai",
+        llm_model="test-model",
+        gemini_api_key="test-gemini-key",
+        tavily_api_key="test-tavily-key",
+    )
+
+    assert isinstance(build_store(settings), InMemoryJobStore)
