@@ -2,15 +2,20 @@
 
 yt2blog turns a YouTube video into an SEO-ready blog post. It reads the video's transcript, checks the claims against web research, plans the article for a reader who would search for the topic, and writes it in Markdown with a title, meta description, slug and keywords.
 
-**Live demo:** [yt2blog-frontend.onrender.com](https://yt2blog-frontend.onrender.com)
-**API docs:** [yt2blog-ziub.onrender.com/docs](https://yt2blog-ziub.onrender.com/docs)
-
 This is a personal, non-commercial project. Videos and transcripts belong to their creators, every post credits the original video, and no copyright infringement is intended; see [Content and copyright](#content-and-copyright).
 
-The demo runs on free hosting. If nobody has used it for 15 minutes, the first request wakes the services up and can take about a minute. Free LLM quotas are small, so a post may take several minutes or fail at busy times.
+## Live demo
+
+The backend and frontend are deployed as separate services on free hosting. Each one goes to sleep after 15 minutes without traffic and takes about a minute to start again, so wake them in this order:
+
+1. **Start the backend:** open [yt2blog-ziub.onrender.com/health](https://yt2blog-ziub.onrender.com/health) and wait until it shows `{"status":"ok"}`.
+2. **Then open the web app:** [yt2blog-frontend.onrender.com](https://yt2blog-frontend.onrender.com).
+
+If the web app is opened while the backend is still asleep, it shows "Can't reach the blog service". Wait for step 1 to finish, then reload the web app. Free LLM quotas are also small, so a post may take several minutes or fail at busy times.
 
 ## Contents
 
+- [Live demo](#live-demo)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
