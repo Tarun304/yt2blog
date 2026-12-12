@@ -45,6 +45,12 @@ class YouTubeUnreachableError(Yt2BlogError):
     default_message = "YouTube could not be reached. Try again in a moment."
 
 
+class TranscriptServiceError(Yt2BlogError):
+    """The fallback transcript service failed: invalid key, used-up credits or an outage."""
+
+    default_message = "The transcript couldn't be fetched right now. Try again later."
+
+
 class ResearchError(Yt2BlogError):
     """Web search failed (invalid key, exhausted credits or service down), so research can't run."""
 

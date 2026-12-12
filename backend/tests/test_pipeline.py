@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.prompt_values import PromptValue
 from langchain_core.runnables import RunnableLambda
 from langchain_core.tools import BaseTool, tool
+from pydantic import SecretStr
 
 from yt2blog.errors import (
     GenerationError,
@@ -133,7 +134,9 @@ def youtube_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, float
         calls.append(("metadata", video_id, timeout_seconds))
         return METADATA
 
-    def fake_transcript(video_id: str, *, timeout_seconds: float) -> Transcript:
+    def fake_transcript(
+        video_id: str, *, timeout_seconds: float, supadata_api_key: SecretStr | None
+    ) -> Transcript:
         calls.append(("transcript", video_id, timeout_seconds))
         return TRANSCRIPT
 
@@ -329,7 +332,7 @@ def test_non_english_transcript_is_flagged_to_every_llm(
 ) -> None:
     """A Hindi transcript is labelled as such, so the models know to work in English."""
     hindi = TRANSCRIPT.model_copy(update={"language_code": "hi", "is_generated": True})
-    monkeypatch.setattr(nodes, "fetch_transcript", lambda video_id, *, timeout_seconds: hindi)
+    monkeypatch.setattr(nodes, "fetch_transcript", lambda video_id, **kwargs: hindi)
     researcher, planner, writer = (
         FakeLLM(research_request("hashing")),
         FakeLLM(PLAN),

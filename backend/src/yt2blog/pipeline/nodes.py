@@ -29,10 +29,13 @@ MAX_SEARCHES = 8
 def ingest_video(state: BlogState, runtime: Runtime[PipelineContext]) -> dict[str, Any]:
     """Validate the URL, then fetch the video's metadata and transcript."""
     logger.info("Step 1/5: fetching video details and transcript")
-    timeout = runtime.context.youtube_timeout_seconds
+    context = runtime.context
+    timeout = context.youtube_timeout_seconds
     video_id = parse_video_id(state["video_url"])
     metadata = fetch_metadata(video_id, timeout_seconds=timeout)
-    transcript = fetch_transcript(video_id, timeout_seconds=timeout)
+    transcript = fetch_transcript(
+        video_id, timeout_seconds=timeout, supadata_api_key=context.supadata_api_key
+    )
     return {"metadata": metadata, "transcript": transcript}
 
 

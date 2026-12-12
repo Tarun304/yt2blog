@@ -25,6 +25,7 @@ ENV_VARS = (
     "LANGSMITH_ENDPOINT",
     "TAVILY_API_KEY",
     "DATABASE_URL",
+    "SUPADATA_API_KEY",
 )
 
 # Fake key values; tests never use real keys.
@@ -62,6 +63,7 @@ def test_defaults() -> None:
     assert settings.llm_max_retries == 2
     assert settings.langsmith_tracing is False
     assert settings.database_url is None
+    assert settings.supadata_api_key is None
 
 
 def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch) -> None:

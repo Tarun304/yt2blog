@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # Maximum seconds to wait on any single request to YouTube before giving up.
     http_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
 
+    # Supadata fetches the transcript when YouTube blocks this server, as it does most cloud
+    # hosts. When unset, a blocked request fails the job.
+    supadata_api_key: SecretStr | None = None
+
     # Primary LLM, plus an optional fallback used when the primary fails. The primary has no
     # default: which model runs is a deployment choice, so it must be set explicitly.
     llm_provider: LLMProvider

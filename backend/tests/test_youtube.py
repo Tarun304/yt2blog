@@ -1,12 +1,14 @@
 """Tests for the YouTube ingestion service. No test touches the network."""
 
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 import pytest
 import requests
+from pydantic import SecretStr
 from youtube_transcript_api import (
     AgeRestricted,
     FetchedTranscript,
@@ -29,11 +31,13 @@ from yt2blog.errors import (
     YouTubeUnreachableError,
     Yt2BlogError,
 )
+from yt2blog.schemas.video import Transcript, TranscriptSegment
 from yt2blog.services import youtube
 from yt2blog.services.youtube import fetch_metadata, fetch_transcript, parse_video_id
 
 VIDEO_ID = "abcDEF12345"
 TIMEOUT = 5.0
+SUPADATA_KEY = SecretStr("test-supadata-key")
 
 OEMBED_BODY = {
     "title": "Video title",
@@ -48,7 +52,7 @@ OEmbedHandler = Callable[[httpx.Request], httpx.Response]
 @pytest.fixture(autouse=True)
 def no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip the real waits between retries so tests stay fast."""
-    for function in (fetch_metadata, fetch_transcript):
+    for function in (fetch_metadata, youtube._fetch_from_youtube):
         monkeypatch.setattr(function.retry, "sleep", lambda seconds: None)
 
 
@@ -493,6 +497,64 @@ def test_fetch_transcript_gives_the_library_a_session_with_our_timeout(
     fetch_transcript(VIDEO_ID, timeout_seconds=TIMEOUT)
 
     assert isinstance(sessions[0], youtube._TimeoutSession)
+
+
+@pytest.fixture
+def supadata_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Replace the Supadata client with a fake; returns the video IDs it was asked for."""
+    calls: list[str] = []
+    fallback = Transcript(
+        video_id=VIDEO_ID,
+        language_code="en",
+        is_generated=True,
+        segments=(TranscriptSegment(text="From Supadata", start=0.0, duration=1.0),),
+    )
+
+    def fake_fetch(video_id: str, *, api_key: SecretStr) -> Transcript:
+        calls.append(video_id)
+        return fallback
+
+    monkeypatch.setattr(youtube.supadata, "fetch_transcript", fake_fetch)
+    return calls
+
+
+def test_blocked_transcript_comes_from_supadata_when_configured(
+    mock_transcript_api: Callable[..., list[requests.Session]], supadata_calls: list[str]
+) -> None:
+    mock_transcript_api(RequestBlocked(VIDEO_ID))
+
+    transcript = fetch_transcript(VIDEO_ID, timeout_seconds=TIMEOUT, supadata_api_key=SUPADATA_KEY)
+
+    assert transcript.text == "From Supadata"
+    assert supadata_calls == [VIDEO_ID]
+
+
+def test_blocked_transcript_fails_without_a_supadata_key(
+    mock_transcript_api: Callable[..., list[requests.Session]], supadata_calls: list[str]
+) -> None:
+    mock_transcript_api(RequestBlocked(VIDEO_ID))
+
+    with pytest.raises(YouTubeBlockedError):
+        fetch_transcript(VIDEO_ID, timeout_seconds=TIMEOUT)
+
+    assert supadata_calls == []
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [[FakeTrack("en")], TranscriptsDisabled(VIDEO_ID), VideoUnavailable(VIDEO_ID)],
+)
+def test_supadata_is_used_only_when_youtube_blocks_the_request(
+    mock_transcript_api: Callable[..., list[requests.Session]],
+    supadata_calls: list[str],
+    outcome: Outcome,
+) -> None:
+    mock_transcript_api(outcome)
+
+    with suppress(Yt2BlogError):
+        fetch_transcript(VIDEO_ID, timeout_seconds=TIMEOUT, supadata_api_key=SUPADATA_KEY)
+
+    assert supadata_calls == []
 
 
 def test_timeout_session_applies_default_timeout(monkeypatch: pytest.MonkeyPatch) -> None:

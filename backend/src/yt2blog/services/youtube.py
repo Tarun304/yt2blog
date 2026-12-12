@@ -1,6 +1,7 @@
 """YouTube ingestion: turn a URL into validated video metadata and a transcript.
 
-This is the only module that talks to YouTube or imports its client libraries. Every
+This is the only module that talks to YouTube or imports its client libraries; when
+YouTube blocks the transcript request, it can fall back to `services.supadata`. Every
 failure leaves it as one of the errors in `yt2blog.errors`, with the original exception
 kept as the cause for the logs.
 """
@@ -12,7 +13,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import requests
 from loguru import logger
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from tenacity import (
     RetryCallState,
     retry,
@@ -54,6 +55,7 @@ from yt2blog.schemas.video import (
     TranscriptSegment,
     VideoMetadata,
 )
+from yt2blog.services import supadata
 
 OEMBED_URL = "https://www.youtube.com/oembed"
 TARGET_LANGUAGE = "en"
@@ -245,9 +247,25 @@ def _to_transcript(fetched: FetchedTranscript, translated_from: str | None) -> T
     )
 
 
+def fetch_transcript(
+    video_id: str, *, timeout_seconds: float, supadata_api_key: SecretStr | None = None
+) -> Transcript:
+    """Fetch the video's transcript from YouTube, or from Supadata if YouTube blocks this server.
+
+    Without a Supadata key, a blocked request raises YouTubeBlockedError.
+    """
+    try:
+        return _fetch_from_youtube(video_id, timeout_seconds=timeout_seconds)
+    except YouTubeBlockedError:
+        if supadata_api_key is None:
+            raise
+        logger.warning("YouTube blocked the transcript request; fetching it from Supadata")
+        return supadata.fetch_transcript(video_id, api_key=supadata_api_key)
+
+
 @_retry_transient_errors
-def fetch_transcript(video_id: str, *, timeout_seconds: float) -> Transcript:
-    """Fetch the best available transcript for a video, preferring English."""
+def _fetch_from_youtube(video_id: str, *, timeout_seconds: float) -> Transcript:
+    """Fetch the best available transcript for a video from YouTube, preferring English."""
     try:
         with _TimeoutSession(timeout_seconds) as session:
             # A new client per call, because the library's client is not thread-safe.

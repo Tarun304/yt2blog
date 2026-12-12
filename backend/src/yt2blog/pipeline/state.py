@@ -8,6 +8,7 @@ from langchain_core.messages import AnyMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 from langgraph.graph.message import add_messages
+from pydantic import SecretStr
 
 from yt2blog.config import Settings
 from yt2blog.schemas.blog import BlogDraft, BlogPlan, BlogPost
@@ -67,6 +68,8 @@ class PipelineContext:
     # Answers with a BlogDraft.
     writer: Runnable[LanguageModelInput, Any]
     youtube_timeout_seconds: float
+    # Used for transcripts when YouTube blocks this server; None turns the fallback off.
+    supadata_api_key: SecretStr | None = None
 
     @classmethod
     def from_settings(cls, settings: Settings, search: BaseTool) -> Self:
@@ -78,4 +81,5 @@ class PipelineContext:
             planner=with_structured_output(models, BlogPlan, limits),
             writer=with_structured_output(models, BlogDraft, limits),
             youtube_timeout_seconds=settings.http_timeout_seconds,
+            supadata_api_key=settings.supadata_api_key,
         )
