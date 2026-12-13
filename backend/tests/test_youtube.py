@@ -518,10 +518,21 @@ def supadata_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
-def test_blocked_transcript_comes_from_supadata_when_configured(
-    mock_transcript_api: Callable[..., list[requests.Session]], supadata_calls: list[str]
+# YouTube refuses cloud servers either with a block or with HTTP errors that persist after retries.
+REFUSALS = [
+    (RequestBlocked(VIDEO_ID), YouTubeBlockedError),
+    (YouTubeRequestFailed(VIDEO_ID, requests.HTTPError("403 Forbidden")), YouTubeUnreachableError),
+]
+
+
+@pytest.mark.parametrize(("library_error", "app_error"), REFUSALS)
+def test_refused_transcript_comes_from_supadata_when_configured(
+    mock_transcript_api: Callable[..., list[requests.Session]],
+    supadata_calls: list[str],
+    library_error: Exception,
+    app_error: type[Yt2BlogError],
 ) -> None:
-    mock_transcript_api(RequestBlocked(VIDEO_ID))
+    mock_transcript_api(library_error)
 
     transcript = fetch_transcript(VIDEO_ID, timeout_seconds=TIMEOUT, supadata_api_key=SUPADATA_KEY)
 
@@ -529,12 +540,16 @@ def test_blocked_transcript_comes_from_supadata_when_configured(
     assert supadata_calls == [VIDEO_ID]
 
 
-def test_blocked_transcript_fails_without_a_supadata_key(
-    mock_transcript_api: Callable[..., list[requests.Session]], supadata_calls: list[str]
+@pytest.mark.parametrize(("library_error", "app_error"), REFUSALS)
+def test_refused_transcript_fails_without_a_supadata_key(
+    mock_transcript_api: Callable[..., list[requests.Session]],
+    supadata_calls: list[str],
+    library_error: Exception,
+    app_error: type[Yt2BlogError],
 ) -> None:
-    mock_transcript_api(RequestBlocked(VIDEO_ID))
+    mock_transcript_api(library_error)
 
-    with pytest.raises(YouTubeBlockedError):
+    with pytest.raises(app_error):
         fetch_transcript(VIDEO_ID, timeout_seconds=TIMEOUT)
 
     assert supadata_calls == []
@@ -544,7 +559,7 @@ def test_blocked_transcript_fails_without_a_supadata_key(
     "outcome",
     [[FakeTrack("en")], TranscriptsDisabled(VIDEO_ID), VideoUnavailable(VIDEO_ID)],
 )
-def test_supadata_is_used_only_when_youtube_blocks_the_request(
+def test_supadata_is_not_used_when_youtube_answers(
     mock_transcript_api: Callable[..., list[requests.Session]],
     supadata_calls: list[str],
     outcome: Outcome,

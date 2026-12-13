@@ -1,7 +1,7 @@
 """YouTube ingestion: turn a URL into validated video metadata and a transcript.
 
 This is the only module that talks to YouTube or imports its client libraries; when
-YouTube blocks the transcript request, it can fall back to `services.supadata`. Every
+YouTube refuses the transcript request, it can fall back to `services.supadata`. Every
 failure leaves it as one of the errors in `yt2blog.errors`, with the original exception
 kept as the cause for the logs.
 """
@@ -250,16 +250,20 @@ def _to_transcript(fetched: FetchedTranscript, translated_from: str | None) -> T
 def fetch_transcript(
     video_id: str, *, timeout_seconds: float, supadata_api_key: SecretStr | None = None
 ) -> Transcript:
-    """Fetch the video's transcript from YouTube, or from Supadata if YouTube blocks this server.
+    """Fetch the video's transcript from YouTube, or from Supadata if YouTube refuses this server.
 
-    Without a Supadata key, a blocked request raises YouTubeBlockedError.
+    Supadata is used when YouTube blocks the request or still fails after the retries; cloud
+    hosts get both kinds of refusal. Without a Supadata key, the YouTube error is raised.
     """
     try:
         return _fetch_from_youtube(video_id, timeout_seconds=timeout_seconds)
-    except YouTubeBlockedError:
+    except (YouTubeBlockedError, YouTubeUnreachableError) as exc:
         if supadata_api_key is None:
             raise
-        logger.warning("YouTube blocked the transcript request; fetching it from Supadata")
+        logger.warning(
+            "YouTube transcript request failed ({!r}); fetching it from Supadata",
+            exc.__cause__ or exc,
+        )
         return supadata.fetch_transcript(video_id, api_key=supadata_api_key)
 
 
